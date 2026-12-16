@@ -764,16 +764,78 @@ function beginDeterministicSimulation(){
 }
 function endDeterministicSimulation(){activeSimulationRandom=null;activeExecutionMixRandom=null;}
 function randomValue(){return activeSimulationRandom?activeSimulationRandom():Math.random();}
-function trialStyle(h){
-  let draw=randomValue();
-  const probabilities=h._runningStyle.probabilities;
-  for(let i=0;i<probabilities.length-1;i++){
-    draw-=probabilities[i];
-    if(draw<0)return HISTORY_STYLES[i];
-  }
-  return HISTORY_STYLES.at(-1);
+let frontPubMode='A',front27History=null;
+function front27ProductionMode(){return typeof window!=='undefined'&&window.__share16?'A':frontPubMode;}
+function front27ModeLabel(){const m=front27ProductionMode();return m==='A'?'':'_先行適性_'+m;}
+async function frontPubReadText(text){
+ const match=String(text).match(/const front27History=document\.body\.dataset\.front26==='E'\?await decodeEmbeddedJsonGzip\("([A-Za-z0-9+/=]{1,500000})"\):null;/);
+ if(!match||!crypto.subtle)throw new Error('先行適性27比較版の simulator_engine.js を選んでください。');
+ const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(match[1]))),b=>b.toString(16).padStart(2,'0')).join('');
+ if(actual!=='8e79f88546f3bb5bfd4ac26ec4831d71475c841bd6a3f0ecaedfafc12cc09389')throw new Error('対応する先行適性27の元ファイルではありません。');
+ return await decodeEmbeddedJsonGzip(match[1]);
 }
-function raceHorsesForTrial(){return horses.map(h=>Object.assign({},h,{脚質:trialStyle(h)}))}
+const FRONT27_DATE_FLOOR=20261130;
+let front27DateKey=null, front27Date=0;
+function front27Contrast(rows,date,surface,distance){
+ let nFast=0,nOther=0,fastFront=0,otherFront=0;
+ if(!rows||!Number.isFinite(date)||!Number.isFinite(distance)||distance<=0||![0,1].includes(surface)||!date)
+  return {nFast,nOther,fastFront,otherFront,delta:0};
+ const now=AlternativeAbilityTrial.dayOf(date);
+ for(let j=rows.length-1;j>=0&&nFast+nOther<5;j--){
+  const [d,s,meters,f,b]=rows[j];
+  if(d>=date)continue;
+  if(now-AlternativeAbilityTrial.dayOf(d)>540)break;
+  if(s!==surface||!AlternativeAbilityTrial.isNearDistance(surface,distance,meters))continue;
+  if(f){nFast++;fastFront+=b;}else{nOther++;otherFront+=b;}
+ }
+ let delta=0;
+ if(nFast+nOther>=3&&nFast>0&&nOther>0){
+  const difference=fastFront/nFast-otherFront/nOther;
+  const reliability=nFast/(nFast+3)*nOther/(nOther+2);
+  delta=Math.max(-.06,Math.min(.06,.45*reliability*difference));
+ }
+ return {nFast,nOther,fastFront,otherFront,delta};
+}
+function front27Redistribute(p,delta){
+ if(!p||!Number.isFinite(delta)||!delta)return p;
+ const front=p[0]+p[1],back=p[2]+p[3];
+ if(!(front>0&&back>0))return p;
+ const next=Math.max(0,Math.min(front+back,front+delta));
+ const x=next/front,y=(front+back-next)/back;
+ return [p[0]*x,p[1]*x,p[2]*y,p[3]*y];
+}
+function front27Context(){
+ if(front27ProductionMode()!=='E'||!front26Context(true)||!horses.length||isNewcomerRace(horses[0]))return 0;
+ const key=(E('raceSelect')?.value||'')+'|'+currentRaceKey;
+ if(key!==front27DateKey){
+  front27DateKey=key;
+  try{front27Date=Number(selectedJraRaceContext().date)||0;}catch(_){front27Date=0;}
+ }
+ if(!Number.isInteger(front27Date)||front27Date<=FRONT27_DATE_FLOOR||front27Date>20991231)return 0;
+ const p=E('pace').value;
+ return p==='high'?1:p==='middle'?.7:p==='slow'?.35:0;
+}
+function front27Profile(h){
+ if(h._front27)return h._front27;
+ const c=courses[E('course').value]||{};
+ const s=c.kind==='turf'?0:c.kind==='dirt'?1:-1;
+ return front27Contrast(front27History?.[raceHorseRegistration(h)],front27Date,s,Number(c.dist));
+}
+function trialStyle(h,front27Scale=0){
+ let draw=randomValue();
+ const raw=h._runningStyle.probabilities;
+ const probabilities=front27Scale?(h._front27Draws?.[front27Scale]||front27Redistribute(raw,front27Scale*front27Profile(h).delta)):raw;
+ for(let i=0;i<probabilities.length-1;i++){
+  draw-=probabilities[i];
+  if(draw<0)return HISTORY_STYLES[i];
+ }
+ return HISTORY_STYLES.at(-1);
+}
+function raceHorsesForTrial(){
+ const scale=front27Context();
+ return horses.map(h=>Object.assign({},h,{脚質:trialStyle(h,scale)}));
+}
+
 function isKokuraDownhillCourse(c){
   c=c||courses[E("course").value]||{};
   return c.venue==="小倉" && ((c.kind==="turf" && (c.dist===1200||c.dist===1800||c.dist===2000)) || (c.kind==="dirt" && (c.dist===1000||c.dist===1700)));
@@ -3685,6 +3747,7 @@ function prepareRaceInputs() {
   h._appliedPotential=70+((p.score??70)-70)*elite;
   h._appliedPotentialH7=p.h7UpsidePoints*elite;
   h._runningStyle=running;
+  if(front27ProductionMode()==='E'&&front27History){h._front27=front27Contrast(front27History[raceHorseRegistration(h)],date,surface,Number(c.dist||0));h._front27Draws=Object.fromEntries([1,.7,.35].map(k=>[k,front27Redistribute(running.probabilities,k*h._front27.delta)]));}
   h.能力=p.rank||'不明';
   h.予想脚質=running.dominant;
   h.脚質=running.dominant;
@@ -3991,10 +4054,11 @@ function courseAdj(h,p){
   // 生のコース×脚質値を返し、paceIntegratedStyleAdjでペースと一体評価する。
   return s;
 }
-function paceIntegratedStyleAdj(h,p){
+function paceIntegratedStyleAdj(h,p,front26=0){
   const pace=E("pace").value,going=E("going").value,st=h.脚質;
   // コース脚質は65%だけ採用し、当該レースのペース適合度と一体化する。
   let s=courseAdj(h,p)*0.65;
+  if((front26&1)&&(st==="逃げ"||st==="先行")&&!isNewcomerRace(h))s+=0.25;
   if(pace==="slow"&&(st==="逃げ"||st==="先行"))s+=1.05;
   // v8.44.1：芝スタートダートでは、外枠から前を取れる利点をハイペースだけで消さない。
   // 通常の逃げ減点2.8に対し、対象コースは1.4（50%）へ制限する。
@@ -4023,8 +4087,10 @@ function bloodConditionFixedSupport(h){
   const a=cachedConditionRankProfile(h)?.apt||bloodConditionAptitude(h);
   return Math.min(1.6,Math.max(compoundConditionAptitudeAdj(h),fourLineMatchAdj(h)*a.reliability));
 }
-function adj(h,p){
-  return paceIntegratedStyleAdj(h,p)+frameAdj(h)*.85+bloodConditionFixedSupport(h);
+function adj(h,p,front26=0){
+  // Geometry is an independent term before the existing overall secondary cap.
+  const geometry=(front26&2)&&!(front26&1)&&(h.脚質==="逃げ"||h.脚質==="先行")&&!isNewcomerRace(h)?.15:0;
+  return geometry+paceIntegratedStyleAdj(h,p,front26&1)+frameAdj(h)*.85+bloodConditionFixedSupport(h);
 }
 function rnd(){return randomValue()+randomValue()+randomValue()-1.5}
 function point(p,lane){p=Math.max(0,Math.min(1,p));let d=p*total,acc=0,i=0;for(;i<seg.length;i++){if(acc+seg[i]>=d)break;acc+=seg[i]}if(i>=seg.length)i=seg.length-1;let f=(d-acc)/seg[i],a=path[i],b=path[i+1];return [a[0]+(b[0]-a[0])*f+lane*4,a[1]+(b[1]-a[1])*f+lane*3]}
@@ -5531,12 +5597,30 @@ function bloodAuditCsvValues(h){
 }
 // Historical defeats now affect state dispersion only, never an additional fixed deduction.
 function potentialExecutionPenalty(h){return 0;}
+const FRONT26_CELLS=new Set(["chukyo_d1400|firm|high", "chukyo_d1800|firm|middle", "chukyo_t1400|firm|middle", "nakayama_d1200|firm|high", "nakayama_d1200|good_soft|high", "nakayama_d1200|soft|high", "hakodate_t1200|firm|high", "niigata_d1200|firm|high", "niigata_d1200|good_soft|high", "niigata_d1800|firm|middle", "tokyo_d1600|firm|middle", "fukushima_t1200|firm|high"]);
+let front26DateKey=null,front26DateValue='';
+function front26Context(inTrial){
+ const mode=front27ProductionMode();
+ if(!inTrial||!['B','C','D','E'].includes(mode)||E('bias').value!=='flat')return 0;
+ const course=E('course').value, pace=E('pace').value, going=E('going').value;
+ // Pilot hypothesis based on JRA course layout, independent of the fitted historical cells.
+ const geometry=(mode==='C'||mode==='D'||mode==='E')&&course==='nakayama_t1800'&&(pace==='middle'||pace==='slow')?2:0;
+ if(mode==='C'||!FRONT26_CELLS.has([course,going,pace].join('|')))return geometry;
+ const key=(E('raceSelect')?.value||'')+'|'+(typeof currentRaceKey==='undefined'?'':currentRaceKey);
+ if(front26DateKey!==key){
+   front26DateKey=key;
+   try{front26DateValue=String(selectedJraRaceContext().date||'');}catch(_){front26DateValue='';}
+ }
+ const historical=/^\d{8}$/.test(front26DateValue)&&front26DateValue>'20261130'?1:0;
+ return geometry|historical;
+}
 function raceScores(trialHorses){
   const hs=trialHorses||horses;
+  const front26=front26Context(Boolean(trialHorses));
   const paceSharedDraw=randomValue(),paceSharedGate=randomValue();
   let life=Number(E("life").value),noiseLv=Number(E("noise").value);
   const scores=hs.map((h,i)=>{
-    let b=base(h),p=.70,a=adj(h,p),noise=rnd()*noiseLv*10.5,br=breederConditionAdj(h),trn=trainerTrialConditionAdj(h),stateNoise=rnd()*life*5.8,condition=stateNoise + br*(0.8+randomValue()*0.9) + breederGoodEvent(h,life) + trn*(0.65+randomValue()*0.45),accident=0,r=randomValue();
+    let b=base(h),p=.70,a=adj(h,p,front26),noise=rnd()*noiseLv*10.5,br=breederConditionAdj(h),trn=trainerTrialConditionAdj(h),stateNoise=rnd()*life*5.8,condition=stateNoise + br*(0.8+randomValue()*0.9) + breederGoodEvent(h,life) + trn*(0.65+randomValue()*0.45),accident=0,r=randomValue();
     let bloodFx=bloodTrialEffects(h,life);
     const rankAdj=conditionRankTrialAdjust(h,hs,bloodFx);
     bloodFx=rankAdj.bloodFx;
@@ -6938,7 +7022,7 @@ function exportValidationCsv(){
   const csv="\uFEFF"+lines.join("\r\n");
   const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
   const d=new Date(),stamp=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+"_"+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0");
-  const fileName=safeFileName(ctx.raceName)+"_検証結果_"+stamp+".csv";
+  const fileName=safeFileName(ctx.raceName)+"_検証結果_"+stamp+front27ModeLabel()+".csv";
   downloadCsvBlob(blob,fileName);
   setCsvStatus(fileName+" を保存しました。"+(mixedRaceNames?"（レース識別は最多一致名を採用）":""),false);
  }catch(err){
@@ -7007,7 +7091,7 @@ function exportAllRaceCsv(autoTriggered=false){
   allBatchResults.forEach(r=>r.rows.forEach(vals=>lines.push(vals.map(csvEscape).join(","))));
   const csv="\uFEFF"+lines.join("\r\n"),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),d=new Date(),stamp=d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+"_"+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0");
   const venues=[...new Set(allBatchResults.map(x=>x.venue).filter(Boolean))].join("・")||"全開催";
-  const fileName=safeFileName(venues)+(allBatchResults.every(r=>r.audit?.batchMode90==="事前予測（設定馬場）")?"_全レース事前予測_":"_全レース検証結果_")+stamp+".csv";downloadCsvBlob(blob,fileName);const st=E("batchStatus");if(st)st.textContent=`${allBatchResults.length}レースを統合し ${fileName} を保存しました。`;
+  const fileName=safeFileName(venues)+(allBatchResults.every(r=>r.audit?.batchMode90==="事前予測（設定馬場）")?"_全レース事前予測_":"_全レース検証結果_")+stamp+front27ModeLabel()+".csv";downloadCsvBlob(blob,fileName);const st=E("batchStatus");if(st)st.textContent=`${allBatchResults.length}レースを統合し ${fileName} を保存しました。`;
  }catch(err){console.error("All race CSV export failed",err);alert("全レースCSV出力に失敗しました："+(err?.message||err));}
 }
 function setBatchUiLocked(locked){
@@ -8899,7 +8983,7 @@ Lap17Install();
   }}finally{currentRaceKey=saved.key;horses=saved.horses;lastAutoPace=saved.auto;for(const [k,v]of Object.entries(saved.values))E(k).value=v;}
   return out;
  }
- function captureView(){if(!lastManyResult?.audit||lastManyResult.done!==5000||wide95Options(lastManyResult.audit).invalidPrediction)return;views[currentRaceKey]=Object.fromEntries(['result','raceConfidenceBadge','ui96-result-notes','ui96-confidence','ui96-underdog-content'].map(id=>[id,E(id)?.innerHTML||'']));}
+ function captureView(){if(typeof front27ProductionMode==='function'&&front27ProductionMode()!=='A')return;if(!lastManyResult?.audit||lastManyResult.done!==5000||wide95Options(lastManyResult.audit).invalidPrediction)return;views[currentRaceKey]=Object.fromEntries(['result','raceConfidenceBadge','ui96-result-notes','ui96-confidence','ui96-underdog-content'].map(id=>[id,E(id)?.innerHTML||'']));}
  const oldDraw=drawResult;drawResult=function(...args){const result=oldDraw(...args);if(args[3]){captureView();if(window.__share16){summary();window.__share16.recordRendered();}}return result;};
  const oldRestore=restorePersistentSettings;restorePersistentSettings=function(...args){return window.__share16?false:oldRestore(...args);};
  const oldOfficial=initializeOfficialGoing;initializeOfficialGoing=function(...args){if(!window.__share16)return oldOfficial(...args);const job=window.__share16.refreshGoing();officialGoingPending=job;job.finally(()=>{if(officialGoingPending===job)officialGoingPending=null;});return job;};
@@ -8910,7 +8994,7 @@ Lap17Install();
   const state={shared16:true,version:'share16-native-compact',createdAt:new Date().toISOString(),csv:E('csvInput').value,slope:'',wood:'',training16:training,meta16:meta,nativeViews16:{...(embeddedShareState?.nativeViews16||{}),...copy(views)},selectedRaceKey:currentRaceKey,controls:currentControlValues(),venueSurfaceSettings:copy(venueSurfaceSettings),raceConditionOverrides:copy(raceConditionOverrides),racePotentialOverrides:copy(racePotentialOverrides),racePartnerOverrides:copy(racePartnerOverrides),racePaceSettings:copy(racePaceSettings),racePaceManualFlags:copy(racePaceManualFlags),racePaceDistributions:copy(racePaceDistributions),predictionAudits:predictionAuditsForLoadedRaces(),oddsSnapshots:oddsSnapshotsForLoadedRaces(),resultSnapshots:resultSnapshotsForLoadedRaces(),bridge16:{local:ODDS_BRIDGE_LOCAL,remote:ODDS_BRIDGE_TAILSCALE},startup16:C.startup,assets16:SHARE15_ASSETS};
   const module=Share16Install.toString(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(module))),v=>v.toString(16).padStart(2,'0')).join('');state.engine16={base:C.base,module,moduleSha:hash,marker:C.marker};
   const root=document.documentElement.cloneNode(true);
-  root.querySelectorAll('script[data-racing-lazy-asset],#racingStartupShell,#racingDevice11,#share15-adapter,#share15-sim-only-style,#share16-script,#share16-style,#shareSaveNotice,#share16-status,#share16-training').forEach(n=>n.remove());
+  root.querySelectorAll('script[data-racing-lazy-asset],#racingStartupShell,#racingDevice11,#share15-adapter,#share15-sim-only-style,#share16-script,#share16-style,#shareSaveNotice,#share16-status,#share16-training,#front27ComparePanel').forEach(n=>n.remove());
   for(const id of ['slopeTrainingInput','woodTrainingInput']){const n=root.querySelector('#'+id);if(n){n.textContent='';n.value='';}}
   for(const id of ['exportShare','many','potentialRunBtn','exportEditable12']){const n=root.querySelector('#'+id);if(n)n.disabled=false;}
   const pageTitle=root.querySelector('#workspacePageTitle');if(pageTitle)pageTitle.textContent='シミュレーション';const loadingTitle=root.querySelector('#startup10-banner>strong');if(loadingTitle)loadingTitle.textContent='5000回検証の準備状況';
@@ -9007,5 +9091,41 @@ ui96DecorateOverview=function(...args){
  return result;
 };
 
-updateRunSettingsPreview();ui96Mount();ui97Mount();cb3Mount();share12Mount();window.__simulatorReady=true;void initializeOfficialGoing();
+function front27MountProduction(){
+ if(window.__share16||document.body.classList.contains('share16-native')||E('front27ComparePanel'))return;
+ const anchor=E('ui97-status');if(!anchor)return;
+ const panel=document.createElement('details');panel.id='front27ComparePanel';
+ panel.innerHTML='<summary>先行適性の比較（初期：現行）</summary><div style="display:flex;gap:.5em;flex-wrap:wrap;align-items:center;padding:.4em 0"><label for="front27UserMode">予測方式</label><select id="front27UserMode" autocomplete="off"><option value="A">A 現行</option><option value="D">D 実績＋形状</option><option value="E" disabled>E D＋速い流れで前</option></select><label for="front27LocalFile">E用のローカル参照</label><input id="front27LocalFile" type="file" accept=".js"></div><div id="front27ModeNote" role="status">Eは展開済み Front27 の simulator_engine.js が必要。選んだファイルは送信・保存しません。</div>';
+ anchor.before(panel);
+ const select=E('front27UserMode'),note=E('front27ModeNote'),input=E('front27LocalFile');
+ select.value='A';
+ function busy(){return manyRunning||batchRunning;}
+ function guard(event){
+  if(front27ProductionMode()==='A'||!event.target.closest?.('#exportShare,#exportEditable12'))return;
+  event.preventDefault();event.stopImmediatePropagation();note.textContent='先行適性の比較中は共有・完全版の保存はできません。Aに戻して再実行してください。';panel.open=true;
+ }
+ document.addEventListener('click',guard,true);
+ select.addEventListener('change',()=>{
+  if(busy()||(select.value==='E'&&!front27History)){select.value=frontPubMode;note.textContent='検証終了後、またはE用参照を読み込み後に切り替えてください。';return;}
+  if(!['A','D','E'].includes(select.value)||select.value===frontPubMode)return;
+  frontPubMode=select.value;
+  lastManyResult=null;allBatchResults=[];conditionRankCache=null;
+  for(const id of ['exportCsv','exportAllCsv']){const el=E(id);if(el)el.disabled=true;}
+  if(horses.length)loadData(false);
+  note.textContent=frontPubMode==='A'?'A 現行に戻りました。対象レースを再実行してください。':frontPubMode+' 比較モードです。再実行すると結果に反映されます。共有する場合はAへ戻して再実行してください。';
+ });
+ input.addEventListener('change',async()=>{
+  const f=input.files?.[0];if(!f)return;
+  if(busy()){input.value='';note.textContent='検証が終わってから読み込んでください。';return;}
+  if(f.size>20*1024*1024){input.value='';note.textContent='展開済み Front27 の simulator_engine.js を選んでください。';return;}
+  input.disabled=true;note.textContent='E用ローカル参照を確認中…';
+  try{
+   const data=await frontPubReadText(await f.text());
+   front27History=data;select.querySelector('option[value=E]').disabled=false;
+   note.textContent='E用参照を読み込みました。Eを選んで再実行できます。';
+  }catch(error){note.textContent=error?.message||'参照を読み込めませんでした。';}
+  finally{input.disabled=false;input.value='';}
+ });
+}
+updateRunSettingsPreview();ui96Mount();ui97Mount();cb3Mount();share12Mount();front27MountProduction();window.__simulatorReady=true;void initializeOfficialGoing();
 })().catch(error=>{console.error(error);throw error;});};
